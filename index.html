@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="id"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digital Twin bantalan motor induksi</title>
+<meta name="claude:search" content="Dashboard Digital Twin untuk memantau kerusakan bantalan motor induksi dari sinyal arus. Pengguna memilih kecepatan dan rekaman uji, lalu memutar ulang diagnosis jendela demi jendela. Tampilan bergaya HMI industri abu-abu dengan model 3D motor, State Engine, grafik arus dan daftar kejadian.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Gaya High-Performance HMI (ISA-101): latar abu-abu netral, grafik abu-abu, nilai proses biru tua,
+   warna terang HANYA untuk kondisi abnormal (alarm). Font: Poppins. */
+:root{--bg:#d4d8dd;--panel:#e7eaed;--panel2:#f4f5f7;--line:#c0c6cd;--line2:#aab2bb;--tx:#262c33;--mut:#5b6672;--dim:#8a949e;
+--val:#1d4f91;--norm:#6b7682;--p3:#d9a900;--p2:#e8800c;--p1:#cf2a2a;--f:'Poppins','Segoe UI',sans-serif}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--tx);font:400 12.5px var(--f);overflow-x:auto;overflow-y:hidden;min-width:1180px;font-variant-numeric:tabular-nums}
+.top{display:flex;align-items:center;gap:16px;height:48px;padding:0 16px;background:#c9ced4;border-bottom:1px solid var(--line2)}
+.tag{font:600 12px var(--f);letter-spacing:.06em;color:var(--tx);background:var(--panel2);border:1px solid var(--line2);padding:3px 10px;border-radius:3px}
+.ttl{font-weight:600;font-size:15px}.sub{color:var(--mut);font-size:11.5px}
+.sp{flex:1}.clock{font:500 13px var(--f);display:flex;align-items:center;gap:8px}
+.led{width:9px;height:9px;border-radius:50%;display:inline-block;background:var(--dim)}
+.led.on{background:var(--val)}
+.grid{display:grid;grid-template-columns:262px minmax(0,1fr) 322px;grid-template-rows:500px 228px;gap:8px;padding:8px}
+.p{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:11px 13px;min-width:0;position:relative}
+.h{font:600 11px var(--f);letter-spacing:.08em;color:var(--mut);text-transform:uppercase;margin-bottom:9px;display:flex;justify-content:space-between;align-items:center}
+.h b{color:var(--dim);font-weight:500;letter-spacing:.02em;text-transform:none}
+label{display:block;font-size:11px;color:var(--mut);margin:8px 0 3px}
+select{width:100%;background:var(--panel2);color:var(--tx);border:1px solid var(--line2);border-radius:3px;padding:5px 7px;font:400 12px var(--f)}
+.btns{display:flex;gap:6px;margin-top:12px}
+button{background:var(--panel2);color:var(--tx);border:1px solid var(--line2);border-radius:3px;padding:5px 11px;font:500 12px var(--f);cursor:pointer}
+button:hover{border-color:var(--mut)}button.pri{background:#4a5663;border-color:#3b4550;color:#fff}
+button.on{background:#c9ced4;border-color:var(--mut)}
+.kv{display:grid;grid-template-columns:1fr auto;row-gap:5px;font-size:12px;margin-top:2px}
+.kv span:nth-child(odd){color:var(--mut)}.kv span:nth-child(even){font-weight:500;text-align:right;color:var(--val)}
+.sep{border-top:1px solid var(--line);margin:12px 0 0}
+#v3d{position:absolute;inset:0;border-radius:4px;overflow:hidden;background:linear-gradient(#eef0f2,#d9dde1)}
+.h3d{position:absolute;left:13px;top:10px;z-index:2}
+.ov{position:absolute;top:9px;right:10px;display:flex;gap:5px;z-index:2}
+.ov button{padding:3px 9px;font-size:11px}
+.pv{position:absolute;left:12px;bottom:12px;z-index:2;background:rgba(244,245,247,.92);border:1px solid var(--line2);border-radius:3px;padding:7px 10px;display:grid;grid-template-columns:auto auto;column-gap:16px;row-gap:2px;font-size:11.5px}
+.pv span:nth-child(odd){color:var(--mut)}.pv span:nth-child(even){color:var(--val);font-weight:500;text-align:right}
+.leg{position:absolute;right:12px;bottom:12px;z-index:2;font-size:10.5px;color:var(--mut);display:flex;gap:12px;background:rgba(244,245,247,.85);padding:4px 8px;border-radius:3px}
+.leg i{display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px;border-radius:2px}
+#call{position:absolute;z-index:3;right:14px;top:46px;width:178px;background:rgba(244,245,247,.95);border:1px solid var(--line2);border-radius:3px;padding:6px 9px;font-size:11px;pointer-events:none}
+#call b{display:block;font-weight:600;font-size:11.5px}#call .cv{color:var(--val);font-weight:500}
+#lead{position:absolute;left:0;top:0;width:100%;height:100%;z-index:2;pointer-events:none}
+.st{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line2);border-radius:3px;background:var(--panel2)}
+.st .big{font:600 22px var(--f);letter-spacing:.03em}.st .ds{font-size:11.5px;color:var(--mut);margin-top:1px}
+.ai{width:30px;height:30px;flex:none}
+.scale{position:relative;height:22px;margin-top:6px}
+.scale .tr{position:absolute;left:0;right:0;top:7px;height:8px;display:grid;grid-template-columns:repeat(4,1fr);gap:2px}
+.scale .tr div{background:#cfd4d9;border-radius:1px}
+.scale .ptr{position:absolute;top:0;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:8px solid var(--tx);transform:translateX(-6px);transition:left .25s}
+.sl{display:grid;grid-template-columns:repeat(4,1fr);font-size:10px;color:var(--dim);text-align:center}
+.bar{height:8px;background:#cfd4d9;border-radius:1px;position:relative;margin-top:4px}
+.bar>div{height:100%;border-radius:1px;background:var(--norm)}.bar .th{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--tx)}
+.cls{display:grid;grid-template-columns:62px 1fr 34px;align-items:center;gap:8px;font-size:11px;margin-top:4px}
+.cls .bar{margin:0}.cls span:last-child{text-align:right;color:var(--mut)}
+.gt{font-size:11px;color:var(--mut);margin-top:9px;display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:7px}
+.gt span:last-child{color:var(--tx);font-weight:500}
+canvas{display:block;width:100%}
+.row2{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 322px;gap:8px}
+table{width:100%;border-collapse:collapse;font-size:11px}
+th{font-weight:500;color:var(--mut);text-align:left;padding:3px 5px;border-bottom:1px solid var(--line2);background:#dde1e5;position:sticky;top:0}
+td{padding:3px 5px;border-bottom:1px solid #d3d8dd;white-space:nowrap}
+#logw{height:178px;overflow:auto;border:1px solid var(--line)}
+</style>
+
+<div class="top">
+  <span class="tag">MTR-02</span>
+  <div><div class="ttl">Digital Twin · Bantalan Motor Induksi</div><div class="sub">Grundfos MG160MA4042-H3 · 11 kW · 4 kutub · 1470 rpm · bantalan 6309-C4 sisi beban (DE) · MCSA arus 3 fasa</div></div>
+  <div class="sp"></div>
+  <div class="sub" id="mdl"></div>
+  <div class="clock"><span class="led" id="led"></span><span id="mode">SIAGA</span><span id="clk" style="color:var(--val)">00.0 / 00.0 s</span></div>
+</div>
+
+<div class="grid">
+  <div class="p">
+    <div class="h">Sumber data</div>
+    <label>Kecepatan operasi</label><select id="sSpeed"></select>
+    <label>Rekaman arus (data uji)</label><select id="sRec"></select>
+    <label>Model diagnosis</label><select id="sModel"></select>
+    <label>Laju pemutaran</label><select id="sRate"><option value="1">1× (waktu nyata)</option><option value="2">2×</option><option value="5">5×</option></select>
+    <div class="btns"><button class="pri" id="bPlay">▶ Mulai</button><button id="bReset">↺ Ulang</button></div>
+    <div class="sep"></div>
+    <div class="h" style="margin-top:11px">Parameter operasi</div>
+    <div class="kv">
+      <span>Frekuensi suplai f₀</span><span id="pF0">–</span>
+      <span>Putaran poros</span><span id="pRpm">–</span>
+      <span>Frekuensi poros f<sub>r</sub></span><span id="pFr">–</span>
+      <span>BPFO (3,037 f<sub>r</sub>)</span><span id="pBo">–</span>
+      <span>BPFI (4,963 f<sub>r</sub>)</span><span id="pBi">–</span>
+      <span>Fs / jendela</span><span>20 kHz / 2048</span>
+      <span>Jendela masuk</span><span id="pN">0 / 0</span>
+    </div>
+  </div>
+
+  <div class="p" style="padding:0">
+    <div id="v3d"></div>
+    <svg id="lead"><line id="ln" stroke="#5b6672" stroke-width="1.2"/><circle id="lc" r="3.5" fill="none" stroke="#5b6672" stroke-width="1.2"/></svg>
+    <div class="h h3d">Motor induksi 3 fasa · frame IEC 160M</div>
+    <div class="ov"><button id="vM" class="on">Motor</button><button id="vX">X-Ray</button><button id="vC">Potong</button><button id="vB">Bantalan DE</button></div>
+    <div id="call"><b>Bantalan DE · 6309-C4</b><span id="cSt">Status: –</span><br><span>Lokasi cacat: </span><span class="cv" id="cLok">–</span></div>
+    <div class="pv"><span>f₀</span><span id="vF0">–</span><span>Putaran</span><span id="vRpm">–</span><span>BPFO / BPFI</span><span id="vBf">–</span></div>
+    <div class="leg" id="legAl"></div>
+  </div>
+
+  <div class="p">
+    <div class="h">State engine <b id="seN">voting kumulatif</b></div>
+    <div class="st"><svg class="ai" id="stAi" viewBox="0 0 30 30"></svg><div><div class="big" id="stTx">–</div><div class="ds" id="stDs">Pilih rekaman lalu tekan Mulai.</div></div></div>
+    <div class="kv" style="margin-top:11px">
+      <span>Kelas terdeteksi</span><span id="sLbl">–</span>
+      <span>Jenis kerusakan</span><span id="sJn">–</span>
+      <span>Lokasi</span><span id="sLok">–</span>
+    </div>
+    <label>Tingkat keparahan</label>
+    <div class="scale"><div class="tr" id="sev"><div></div><div></div><div></div><div></div></div><div class="ptr" id="sPtr" style="left:12.5%"></div></div>
+    <div class="sl"><span>Normal</span><span>S1</span><span>S2</span><span>S3</span></div>
+    <label>Keyakinan voting <span id="sYk" style="float:right;color:var(--val);font-weight:500">–</span></label>
+    <div class="bar"><div id="bYk" style="width:0"></div><div class="th" style="left:60%" title="ambang 60%"></div></div>
+    <label style="margin-top:10px">Probabilitas rata-rata per kelas</label>
+    <div id="cls"></div>
+    <div class="gt"><span>Label sebenarnya</span><span id="gt">–</span></div>
+  </div>
+
+  <div class="row2">
+  <div class="p"><div class="h">Arus residu 3 fasa (ternormalisasi) <b>R ━ &nbsp;S ━ &nbsp;T ━</b></div><canvas id="cScope" height="176"></canvas></div>
+  <div class="p"><div class="h">Prediksi per jendela <b>sumbu x = waktu (s)</b></div><canvas id="cTl" height="176"></canvas></div>
+  <div class="p"><div class="h">Daftar kejadian</div><div id="logw"><table><thead><tr><th>Waktu</th><th>Kejadian</th><th>Prioritas</th></tr></thead><tbody id="log"></tbody></table></div></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const BASE = 'data/', WIN = 2048 / 20000;
+// warna hanya untuk abnormal; Normal = abu-abu (ISA-101)
+const SC = {Normal: '#6b7682', Waspada: '#d9a900', Peringatan: '#e8800c', Kritis: '#cf2a2a'};
+const PRI = {Normal: '–', Waspada: '3 · Rendah', Peringatan: '2 · Sedang', Kritis: '1 · Tinggi'};
+const DESC = {Normal: 'Bantalan sehat · lanjutkan pemantauan rutin', Waspada: 'Kerusakan awal · jadwalkan inspeksi',
+  Peringatan: 'Kerusakan sedang · siapkan penggantian', Kritis: 'Kerusakan berat · ganti bantalan segera'};
+const LOK = {healthy: '–', bpfi: 'Cincin dalam (inner race)', bpfo: 'Cincin luar (outer race)'};
+const SCOPE = ['#2c3640', '#8693a0', '#3f72b0'];
+const $ = id => document.getElementById(id);
+let IDX, D, REC, i = 0, timer = null, lastKey = '';
+
+// indikator alarm ISA-101: bentuk + angka prioritas, tidak bergantung warna saja
+function alarmIcon(st, s = 30) {
+  const c = SC[st], t = `font:600 ${s * .45}px Poppins;fill:#fff;text-anchor:middle`;
+  if (st === 'Kritis') return `<rect x="2" y="2" width="${s - 4}" height="${s - 4}" fill="${c}"/><text x="${s / 2}" y="${s * .67}" style="${t}">1</text>`;
+  if (st === 'Peringatan') return `<polygon points="${s / 2},2 ${s - 2},${s - 3} 2,${s - 3}" fill="${c}"/><text x="${s / 2}" y="${s * .78}" style="${t}">2</text>`;
+  if (st === 'Waspada') return `<polygon points="${s / 2},1 ${s - 1},${s / 2} ${s / 2},${s - 1} 1,${s / 2}" fill="${c}"/><text x="${s / 2}" y="${s * .65}" style="${t};fill:#262c33">3</text>`;
+  return `<circle cx="${s / 2}" cy="${s / 2}" r="${s * .28}" fill="none" stroke="${c}" stroke-width="2"/>`;
+}
+$('legAl').innerHTML = ['Kritis', 'Peringatan', 'Waspada', 'Normal'].map(s =>
+  `<span><svg width="12" height="12" viewBox="0 0 30 30" style="vertical-align:-2px;margin-right:4px">${alarmIcon(s)}</svg>${s}</span>`).join('') +
+  '<span><i style="background:var(--p1)"></i>goresan cacat (diperbesar)</span>';
+
+// ---------------- 3D: motor induksi TEFC, satuan mm, poros di sumbu Z (DE di +Z, kipas/NDE di -Z) ----------------
+const el = $('v3d'), W3 = el.clientWidth, H3 = el.clientHeight;
+const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, W3 / H3, 5, 8000);
+const ren = new THREE.WebGLRenderer({antialias: true, alpha: true});
+ren.setSize(W3, H3); ren.setPixelRatio(devicePixelRatio); ren.localClippingEnabled = true;
+ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFSoftShadowMap; ren.outputEncoding = THREE.sRGBEncoding;
+el.appendChild(ren.domElement);
+const ctl = new THREE.OrbitControls(cam, ren.domElement); ctl.enableDamping = true; ctl.maxPolarAngle = Math.PI * .52;
+sc.add(new THREE.HemisphereLight(0xf4f6f8, 0x8a929b, 0.75));
+const dl = new THREE.DirectionalLight(0xffffff, 0.85); dl.position.set(420, 700, 520); dl.castShadow = true;
+dl.shadow.mapSize.set(2048, 2048); Object.assign(dl.shadow.camera, {left: -650, right: 650, top: 650, bottom: -650, near: 10, far: 2500}); dl.shadow.bias = -0.0005;
+sc.add(dl); const fill = new THREE.DirectionalLight(0xdfe6ee, 0.35); fill.position.set(-500, 200, -400); sc.add(fill);
+const FLOOR = -160;  // tinggi poros frame 160 = 160 mm
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.ShadowMaterial({opacity: 0.16}));
+floor.rotation.x = -Math.PI / 2; floor.position.y = FLOOR; floor.receiveShadow = true; floor.userData.noClip = true; sc.add(floor);
+const grid = new THREE.GridHelper(2400, 48, 0xb4bbc3, 0xc9ced4); grid.position.y = FLOOR + .5; grid.userData.noClip = true; sc.add(grid);
+const clip = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);  // mode Potong: buang separuh x > 0
+const M = (c, metal, rough, shell) => { const m = new THREE.MeshStandardMaterial({color: c, metalness: metal, roughness: rough, side: THREE.DoubleSide}); m.userData.shell = !!shell; return m; };
+const paint = M(0x6f7c89, .35, .5, 1), paintD = M(0x56616c, .35, .55, 1), cast = M(0x4d565f, .3, .6, 1),
+  steel = M(0xc3c9cf, .45, .32), steelD = M(0x8a939c, .45, .45), copper = M(0xb87333, .75, .42), lam = M(0x5c636b, .7, .45),
+  alu = M(0xa9b0b7, .8, .35), brgM = M(0xd9dde1, .4, .28), plate = M(0xe1e4e7, .6, .35);
+function add(mesh, parent = sc) { mesh.castShadow = mesh.receiveShadow = true; parent.add(mesh); return mesh; }
+const cylZ = (r1, r2, len, z, m, open = false, seg = 72) => { const g = new THREE.CylinderGeometry(r1, r2, len, seg, 1, open); g.rotateX(Math.PI / 2); g.translate(0, 0, z); return new THREE.Mesh(g, m); };
+function ring(ro, ri, w, m, z = 0) {
+  const s = new THREE.Shape(); s.absarc(0, 0, ro, 0, Math.PI * 2);
+  const h = new THREE.Path(); h.absarc(0, 0, ri, 0, Math.PI * 2, true); s.holes.push(h);
+  const g = new THREE.ExtrudeGeometry(s, {depth: w, bevelEnabled: false, curveSegments: 96}); g.translate(0, 0, z - w / 2);
+  return new THREE.Mesh(g, m);
+}
+const box = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); return b; };
+const housing = new THREE.Group(); sc.add(housing);
+// rangka bersirip (cast iron), sirip dihilangkan di sektor kaki
+add(cylZ(124, 124, 380, 0, paint, true), housing);
+for (let k = 0; k < 44; k++) {
+  const a = k / 44 * Math.PI * 2; if (Math.sin(a) < -0.62) continue;
+  const f = add(box(4.5, 19, 364, Math.cos(a) * 133, Math.sin(a) * 133, 0, paint), housing); f.rotation.z = a - Math.PI / 2;
+}
+// kaki dan badan penyangga
+for (const sx of [-1, 1]) {
+  add(box(78, 20, 320, sx * 122, FLOOR + 10, 0, paint), housing);
+  add(box(30, 64, 290, sx * 100, FLOOR + 52, 0, paint), housing);
+}
+for (const sx of [-1, 1]) for (const z of [-105, 105]) { const b = add(new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 6, 6), steelD), housing); b.position.set(sx * 127, FLOOR + 23, z); }
+// end shield DE + rumah bantalan, end shield NDE
+add(cylZ(126, 122, 26, 203, cast), housing); add(cylZ(70, 62, 36, 234, cast), housing);
+for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + .26, r = add(box(8, 52, 20, Math.cos(a) * 94, Math.sin(a) * 94, 222, cast), housing); r.rotation.z = a - Math.PI / 2; }
+add(cylZ(122, 126, 24, -202, cast), housing);
+// tudung kipas berlubang (cowl) + kisi belakang
+add(cylZ(134, 134, 142, -287, paintD, true), housing);
+for (const z of [-218, -358]) add(new THREE.Mesh(new THREE.TorusGeometry(134, 3, 8, 96), paintD), housing).position.z = z;
+for (let r = 26; r <= 126; r += 20) add(new THREE.Mesh(new THREE.TorusGeometry(r, 2.4, 6, 96), paintD), housing).position.z = -358;
+for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, s = add(box(4, 112, 4, Math.cos(a) * 72, Math.sin(a) * 72, -358, paintD), housing); s.rotation.z = a - Math.PI / 2; }
+add(cylZ(20, 20, 6, -358, paintD), housing);
+// kotak terminal, gland kabel, pelat nama, mata angkat
+add(box(168, 26, 182, 0, 138, 20, paint), housing); add(box(150, 72, 164, 0, 186, 20, paint), housing);
+add(box(160, 10, 174, 0, 227, 20, paintD), housing);
+for (const [x, z] of [[-70, -58], [70, -58], [-70, 98], [70, 98]]) add(new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 4, 12), steelD), housing).position.set(x, 234, z);
+const gl = add(new THREE.Mesh(new THREE.CylinderGeometry(15, 15, 34, 24), cast), housing); gl.rotation.z = Math.PI / 2; gl.position.set(92, 186, 20);
+add(box(2, 44, 96, 76, 188, 20, plate), housing);
+add(box(30, 14, 30, 0, 150, 150, paint), housing);
+const eye = add(new THREE.Mesh(new THREE.TorusGeometry(17, 5.5, 12, 32), steelD), housing); eye.rotation.y = Math.PI / 2; eye.position.set(0, 178, 150);
+// komponen dalam: inti stator, belitan, rotor sangkar, bantalan
+const inside = new THREE.Group(); sc.add(inside);
+add(ring(118, 76, 232, lam), inside);
+for (const z of [-140, 140]) add(new THREE.Mesh(new THREE.TorusGeometry(96, 15, 16, 72), copper), inside).position.z = z;
+const rot = new THREE.Group(); sc.add(rot);
+add(cylZ(73, 73, 232, 0, steelD), rot);
+for (const z of [-120, 120]) add(new THREE.Mesh(new THREE.TorusGeometry(58, 9, 12, 48), alu), rot).position.z = z;
+add(cylZ(22.5, 22.5, 560, -30, steel), rot).userData.brg = 1;            // poros di dalam motor (Ø45 pada bantalan)
+add(cylZ(21, 21, 110, 307, steel), rot).userData.brg = 1;                // ujung poros Ø42 × 110 (IEC 160)
+add(box(12, 6, 90, 0, 22, 307, steelD), rot).userData.brg = 1;           // pasak, memperlihatkan putaran
+const fan = new THREE.Group(); fan.position.z = -300; rot.add(fan);
+add(cylZ(34, 34, 34, 0, cast), fan);
+for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2, b = add(box(5, 82, 44, Math.cos(a) * 78, Math.sin(a) * 78, 0, cast), fan); b.rotation.z = a - Math.PI / 2; b.rotateX(.42); }
+// bantalan 6309 sisi DE (d 45, D 100, B 25, 8 bola Ø17,5) dan bantalan NDE
+const BZ = 234, outerM = brgM.clone(), innerM = brgM.clone();
+const outer = add(ring(50, 42, 25, outerM, BZ), inside), inner = add(ring(30, 22.5, 25, innerM, BZ), rot);
+outer.userData.brg = inner.userData.brg = 1;
+const cage = new THREE.Group(); cage.position.z = BZ; sc.add(cage);
+for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2, b = add(new THREE.Mesh(new THREE.SphereGeometry(8.75, 32, 16), M(0xe8ecef, .45, .18)), cage); b.position.set(Math.cos(a) * 36, Math.sin(a) * 36, 0); b.userData.brg = 1; }
+add(ring(44, 37, 18, brgM, -204), inside); add(ring(29, 22.5, 18, brgM, -204), rot);
+const red = new THREE.MeshStandardMaterial({color: 0xcf2a2a, emissive: 0x6b1010, roughness: .55});
+let grooves = [];
+function setDefect(jenis, sev) {
+  grooves.forEach(g => g.parent.remove(g)); grooves = [];
+  outerM.color.set(jenis === 'bpfo' ? 0xe9b3b3 : 0xd6dade); innerM.color.set(jenis === 'bpfi' ? 0xe9b3b3 : 0xd6dade);
+  for (let k = 0; k < sev; k++) {  // goresan aksial (diperbesar agar terlihat), jumlah = tingkat keparahan
+    const g = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2, 25.6), red); g.userData.brg = 1; const da = (k - (sev - 1) / 2) * 0.075;
+    if (jenis === 'bpfo') { const a = .78 * Math.PI + da; /* sisi yang terlihat dari kamera */ g.position.set(Math.cos(a) * 42.1, Math.sin(a) * 42.1, BZ); g.rotation.z = a; sc.add(g); }
+    else { const a = da; g.position.set(Math.cos(a) * 29.9, Math.sin(a) * 29.9, BZ); g.rotation.z = a; rot.add(g); }
+    grooves.push(g);
+  }
+  if (cut) applyCut(); if (iso) isolate(true);
+}
+let cut = false, xray = false, iso = false;
+function isolate(v) { iso = v; sc.traverse(o => { if (o.isMesh && !o.userData.noClip) o.visible = !v || !!o.userData.brg; }); }
+const shellMats = [paint, paintD, cast];
+function applyCut() { sc.traverse(o => { if (o.material && !o.userData.noClip) { o.material.clippingPlanes = cut ? [clip] : []; o.material.needsUpdate = true; } }); }
+function setXray(v) { xray = v; shellMats.forEach(m => { m.transparent = v; m.opacity = v ? .14 : 1; m.depthWrite = !v; m.needsUpdate = true; }); housing.traverse(o => o.castShadow = !v); }
+const views = {m: [[760, 400, 820], [0, -10, -10]], b: [[190, 120, 520], [0, -6, BZ - 30]]};
+function go(v) { const [p, t] = views[v], k = v === 'b' ? 1 : Math.max(1, 1.25 * H3 / W3 * 1.6); cam.position.set(t[0] + (p[0] - t[0]) * k, t[1] + (p[1] - t[1]) * k, t[2] + (p[2] - t[2]) * k); ctl.target.set(...t); }
+function mode(m) {
+  ['vM', 'vX', 'vC', 'vB'].forEach(b => $(b).classList.toggle('on', b === m));
+  cut = m === 'vC'; setXray(m === 'vX'); applyCut(); isolate(m === 'vB'); go(m === 'vB' ? 'b' : 'm');
+}
+$('vM').onclick = () => mode('vM'); $('vX').onclick = () => mode('vX'); $('vC').onclick = () => mode('vC'); $('vB').onclick = () => mode('vB');
+go('m');
+let wShaft = 0; const pB = new THREE.Vector3();
+(function loop() {
+  requestAnimationFrame(loop); rot.rotation.z += wShaft; cage.rotation.z += wShaft * .38; ctl.update(); ren.render(sc, cam);
+  pB.set(-40, 0, BZ).project(cam);  // garis penunjuk dari label ke bantalan DE
+  const x = (pB.x + 1) / 2 * W3, y = (1 - pB.y) / 2 * H3, c = $('call');
+  $('ln').setAttribute('x1', W3 - 14 - c.offsetWidth); $('ln').setAttribute('y1', 46 + c.offsetHeight / 2); $('ln').setAttribute('x2', x); $('ln').setAttribute('y2', y);
+  $('lc').setAttribute('cx', x); $('lc').setAttribute('cy', y);
+})();
+
+// ---------------- kanvas ----------------
+function ctx2(c) {
+  const r = devicePixelRatio, w = c.clientWidth, h = c._h || (c._h = c.height);
+  if (c.width !== Math.round(w * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); c.style.height = h + 'px'; }
+  const x = c.getContext('2d'); x.setTransform(r, 0, 0, r, 0, 0); return [x, w, h]; }
+function scope(sig) {
+  const [x, w, h] = ctx2($('cScope')), L = 30, B = 18, pw = w - L - 4, ph = h - B - 4;
+  x.clearRect(0, 0, w, h); x.fillStyle = '#f4f5f7'; x.fillRect(L, 4, pw, ph);
+  x.font = '10px Poppins'; x.fillStyle = '#8a949e'; x.strokeStyle = '#d3d8dd'; x.lineWidth = 1;
+  for (let k = 0; k <= 10; k++) { const X = L + pw * k / 10; x.beginPath(); x.moveTo(X, 4); x.lineTo(X, 4 + ph); x.stroke(); if (k % 2 === 0 && k < 10) x.fillText((k * 10.24).toFixed(0), X - 6, h - 4); }
+  for (let k = -2; k <= 2; k++) { const Y = 4 + ph / 2 - k * ph / 5; x.beginPath(); x.moveTo(L, Y); x.lineTo(L + pw, Y); x.stroke(); x.fillText((k * 2).toString(), 6, Y + 3); }
+  x.fillText('102 ms', w - 40, h - 4);
+  if (!sig) return;
+  SCOPE.forEach((col, c) => {
+    x.strokeStyle = col; x.lineWidth = 1.1; x.beginPath();
+    sig[c].forEach((v, k) => { const X = L + pw * k / (sig[c].length - 1), Y = 4 + ph / 2 - Math.max(-5, Math.min(5, v)) * ph / 10; k ? x.lineTo(X, Y) : x.moveTo(X, Y); });
+    x.stroke();
+  });
+}
+function timeline() {
+  const [x, w, h] = ctx2($('cTl')), L = 54, B = 18, pw = w - L - 6, ph = h - B - 6, labs = IDX.labels, n = REC ? REC.n : 146;
+  x.clearRect(0, 0, w, h); x.fillStyle = '#f4f5f7'; x.fillRect(L, 6, pw, ph); x.font = '10px Poppins';
+  labs.forEach((lb, r) => {
+    const Y = 6 + ph * (r + 0.5) / labs.length;
+    if (REC && lb === REC.label) { x.fillStyle = '#dde1e5'; x.fillRect(L, Y - ph / labs.length / 2, pw, ph / labs.length); }
+    x.fillStyle = REC && lb === REC.label ? '#262c33' : '#8a949e'; x.fillText(lb, 4, Y + 3);
+  });
+  x.fillStyle = '#8a949e'; for (let s = 0; s <= 15; s += 3) x.fillText(s, L + pw * s / (n * WIN) - 3, h - 4);
+  if (!D) return;
+  const P = D.prob[$('sModel').value];
+  for (let k = 0; k < i; k++) {
+    const c = P[k].indexOf(Math.max(...P[k])), lb = labs[c], st = lb === 'healthy' ? 'Normal' : ['Waspada', 'Peringatan', 'Kritis'][+lb.slice(-1) - 1];
+    x.fillStyle = st === 'Normal' ? '#9aa4ae' : SC[st]; x.globalAlpha = 0.35 + 0.65 * P[k][c];
+    x.fillRect(L + pw * k / n, 6 + ph * c / labs.length + 3, Math.max(2, pw / n - 1), ph / labs.length - 6);
+  }
+  x.globalAlpha = 1;
+  if (i > 0) { const X = L + pw * i / n; x.strokeStyle = '#1d4f91'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(X, 4); x.lineTo(X, 6 + ph); x.stroke(); }
+}
+
+// ---------------- state ----------------
+function log(t, msg, st) {
+  const tr = document.createElement('tr'), ab = st && st !== 'Normal';
+  tr.innerHTML = `<td style="color:#5b6672">${t.toFixed(1).padStart(4, '0')} s</td><td style="${ab ? 'font-weight:500' : ''}">${msg}</td>` +
+    `<td>${st ? `<svg width="13" height="13" viewBox="0 0 30 30" style="vertical-align:-2px;margin-right:4px">${alarmIcon(st)}</svg>${PRI[st]}` : '–'}</td>`;
+  $('log').prepend(tr);
+}
+function render() {
+  const m = $('sModel').value, n = REC.n;
+  $('clk').textContent = `${(i * WIN).toFixed(1).padStart(4, '0')} / ${(n * WIN).toFixed(1)} s`;
+  $('pN').textContent = `${i} / ${n}`;
+  timeline();
+  if (i === 0) { scope(null); return; }
+  scope(D.sig[i - 1]);
+  const [lb, st, yk] = D.se[m][i - 1], jenis = lb === 'healthy' ? 'healthy' : lb.slice(0, 4), sev = jenis === 'healthy' ? 0 : +lb.slice(-1), col = SC[st], ab = st !== 'Normal';
+  $('stTx').textContent = st.toUpperCase(); $('stTx').style.color = ab ? col : '#262c33'; $('stAi').innerHTML = alarmIcon(st);
+  $('stDs').textContent = yk < 0.6 ? 'Keyakinan < 60% · hasil perlu verifikasi' : DESC[st];
+  $('sLbl').textContent = lb; $('sJn').textContent = jenis === 'healthy' ? 'Tidak ada' : jenis.toUpperCase(); $('sLok').textContent = LOK[jenis];
+  [...$('sev').children].forEach((d, k) => d.style.background = k === sev ? (ab ? col : '#9aa4ae') : '#cfd4d9');
+  $('sPtr').style.left = (sev + .5) * 25 + '%';
+  $('sYk').textContent = (yk * 100).toFixed(1) + '%'; $('bYk').style.width = yk * 100 + '%'; $('bYk').style.background = yk < 0.6 ? SC.Waspada : '#6b7682';
+  const P = D.prob[m], mean = IDX.labels.map((_, c) => P.slice(0, i).reduce((s, p) => s + p[c], 0) / i);
+  $('cls').innerHTML = IDX.labels.map((l, c) => `<div class="cls"><span style="color:${l === lb ? '#262c33' : '#5b6672'};font-weight:${l === lb ? 500 : 400}">${l}</span><div class="bar"><div style="width:${mean[c] * 100}%;background:${l === lb ? (ab ? col : '#4a5663') : '#a3acb5'}"></div></div><span>${(mean[c] * 100).toFixed(0)}%</span></div>`).join('');
+  $('cSt').innerHTML = `<svg width="12" height="12" viewBox="0 0 30 30" style="vertical-align:-2px;margin-right:4px">${alarmIcon(st)}</svg>Status: <b style="display:inline;color:${ab ? col : '#262c33'}">${st}</b>${sev ? ' · S' + sev : ''}`;
+  $('cLok').textContent = jenis === 'healthy' ? 'tidak ada' : jenis === 'bpfo' ? 'cincin luar' : 'cincin dalam';
+  const keyNow = lb + st;
+  if (keyNow !== lastKey) { setDefect(jenis, sev); log(i * WIN, `${st} · ${lb} (${(yk * 100).toFixed(0)}%)`, st); lastKey = keyNow; }
+}
+function stop() { clearInterval(timer); timer = null; $('bPlay').textContent = i >= REC.n ? '▶ Mulai' : '▶ Lanjut'; $('led').classList.remove('on'); $('mode').textContent = i >= REC.n ? 'SELESAI' : 'JEDA'; }
+function play() {
+  if (i >= REC.n) reset();
+  $('bPlay').textContent = '❚❚ Jeda'; $('led').classList.add('on'); $('mode').textContent = 'REPLAY';
+  timer = setInterval(() => { i++; render(); if (i >= REC.n) { log(i * WIN, `Rekaman selesai · keputusan akhir ${D.se[$('sModel').value][i - 1][0]}`); stop(); } }, 1000 * WIN / +$('sRate').value);
+}
+function reset() {
+  if (timer) stop(); i = 0; lastKey = ''; $('log').innerHTML = ''; setDefect('healthy', 0);
+  ['stTx', 'sLbl', 'sJn', 'sLok', 'sYk', 'cLok'].forEach(k => $(k).textContent = '–'); $('stTx').style.color = ''; $('stAi').innerHTML = '';
+  $('cSt').textContent = 'Status: –'; $('stDs').textContent = 'Tekan Mulai untuk memutar rekaman.'; $('bYk').style.width = 0; $('cls').innerHTML = '';
+  [...$('sev').children].forEach(d => d.style.background = '#cfd4d9'); $('sPtr').style.left = '12.5%';
+  $('bPlay').textContent = '▶ Mulai'; $('mode').textContent = 'SIAGA'; render();
+}
+async function loadRec() {
+  if (timer) stop();
+  const rec = IDX.recordings.find(r => r.id === $('sRec').value);
+  $('mode').textContent = 'MEMUAT';
+  try { const res = await fetch(BASE + rec.id + '.json'); if (!res.ok) throw new Error(res.status); D = await res.json(); }
+  catch (e) { /* data tidak terambil: jangan tampilkan rekaman lama seolah-olah rekaman baru */
+    $('mode').textContent = 'GAGAL MEMUAT'; $('stDs').textContent = 'Data rekaman gagal dimuat. Muat ulang halaman.';
+    if (REC) { $('sSpeed').value = REC.speed; $('sRec').innerHTML = IDX.recordings.filter(r => r.speed === REC.speed).map(r => `<option value="${r.id}">${r.folder.replace('bearing ', '')} · rek ${r.recording}</option>`).join(''); $('sRec').value = REC.id; }
+    return; }
+  REC = rec;
+  const rpm = 1470 * REC.speed / 100, fr = rpm / 60, bo = (3.037 * fr).toFixed(1), bi = (4.963 * fr).toFixed(1);
+  $('pF0').textContent = $('vF0').textContent = REC.f0.toFixed(2) + ' Hz'; $('pRpm').textContent = $('vRpm').textContent = rpm.toFixed(0) + ' rpm';
+  $('pFr').textContent = fr.toFixed(2) + ' Hz'; $('pBo').textContent = bo + ' Hz'; $('pBi').textContent = bi + ' Hz'; $('vBf').textContent = `${bo} / ${bi} Hz`;
+  $('gt').textContent = REC.label; wShaft = 0.035 * REC.speed / 100;
+  reset();
+}
+function fillRec() {
+  const s = +$('sSpeed').value;
+  $('sRec').innerHTML = IDX.recordings.filter(r => r.speed === s).map(r => `<option value="${r.id}">${r.folder.replace('bearing ', '')} · rek ${r.recording}</option>`).join('');
+  return loadRec();
+}
+(async () => {
+  IDX = await (await fetch(BASE + 'index.json')).json();
+  $('sSpeed').innerHTML = [50, 75, 100].map(s => `<option value="${s}">${s}% · ${Math.round(14.7 * s)} rpm</option>`).join('');
+  $('sModel').innerHTML = IDX.models.map(m => `<option>${m}</option>`).join('');
+  const upM = () => $('mdl').textContent = 'model: ' + $('sModel').value; upM();
+  $('sSpeed').onchange = fillRec; $('sRec').onchange = loadRec;
+  $('sModel').onchange = () => { upM(); const k = i; reset(); i = k; lastKey = ''; render(); };
+  $('sRate').onchange = () => { if (timer) { clearInterval(timer); play(); } };
+  $('bPlay').onclick = () => timer ? stop() : play(); $('bReset').onclick = reset;
+  // ?rec=<id>&t=<detik>&view=m|x|c|b : buka langsung pada rekaman, detik, dan tampilan tertentu (tangkapan layar / demo)
+  let qs = ''; try { qs = parent.location.search } catch (e) { qs = location.search } const q = new URLSearchParams(qs), rid = q.get('rec'), r = rid && IDX.recordings.find(x => x.id === rid);
+  if (r) $('sSpeed').value = r.speed;
+  await fillRec();
+  if (r) {
+    $('sRec').value = rid; await loadRec();
+    for (const k = Math.min(r.n, Math.round(+(q.get('t') || 15) / WIN)); i < k;) { i++; render(); }
+    const v = {m: 'vM', x: 'vX', c: 'vC', b: 'vB'}[q.get('view')]; if (v) mode(v);
+    if (i >= r.n) $('mode').textContent = 'SELESAI';
+  }
+})();
+</script>
