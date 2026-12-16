@@ -347,11 +347,11 @@ function play() {
 function reset() {
   if (timer) stop(); i = 0; lastKey = ''; $('log').innerHTML = ''; setDefect('healthy', 0);
   ['stTx', 'sLbl', 'sJn', 'sLok', 'sYk', 'cLok'].forEach(k => $(k).textContent = '–'); $('stTx').style.color = ''; $('stAi').innerHTML = '';
-  $('cSt').textContent = 'Status: –'; $('stDs').textContent = 'Tekan Mulai untuk memutar rekaman.'; $('bYk').style.width = 0; $('cls').innerHTML = '';
+  $('cSt').textContent = 'Status: –'; $('stDs').textContent = 'Memuat rekaman…'; $('bYk').style.width = 0; $('cls').innerHTML = '';
   [...$('sev').children].forEach(d => d.style.background = '#cfd4d9'); $('sPtr').style.left = '12.5%';
   $('bPlay').textContent = '▶ Mulai'; $('mode').textContent = 'SIAGA'; render();
 }
-async function loadRec() {
+async function loadRec(auto = true) {
   if (timer) stop();
   const rec = IDX.recordings.find(r => r.id === $('sRec').value);
   $('mode').textContent = 'MEMUAT';
@@ -365,7 +365,7 @@ async function loadRec() {
   $('pF0').textContent = $('vF0').textContent = REC.f0.toFixed(2) + ' Hz'; $('pRpm').textContent = $('vRpm').textContent = rpm.toFixed(0) + ' rpm';
   $('pFr').textContent = fr.toFixed(2) + ' Hz'; $('pBo').textContent = bo + ' Hz'; $('pBi').textContent = bi + ' Hz'; $('vBf').textContent = `${bo} / ${bi} Hz`;
   $('gt').textContent = REC.label; wShaft = 0.035 * REC.speed / 100;
-  reset();
+  reset(); if (auto) play();  // rekaman langsung diputar begitu dipilih
 }
 function fillRec() {
   const s = +$('sSpeed').value;
@@ -377,16 +377,16 @@ function fillRec() {
   $('sSpeed').innerHTML = [50, 75, 100].map(s => `<option value="${s}">${s}% · ${Math.round(14.7 * s)} rpm</option>`).join('');
   $('sModel').innerHTML = IDX.models.map(m => `<option>${m}</option>`).join('');
   const upM = () => $('mdl').textContent = 'model: ' + $('sModel').value; upM();
-  $('sSpeed').onchange = fillRec; $('sRec').onchange = loadRec;
+  $('sSpeed').onchange = fillRec; $('sRec').onchange = () => loadRec();
   $('sModel').onchange = () => { upM(); const k = i; reset(); i = k; lastKey = ''; render(); };
   $('sRate').onchange = () => { if (timer) { clearInterval(timer); play(); } };
-  $('bPlay').onclick = () => timer ? stop() : play(); $('bReset').onclick = reset;
+  $('bPlay').onclick = () => timer ? stop() : play(); $('bReset').onclick = () => { if (timer) stop(); reset(); play(); };
   // ?rec=<id>&t=<detik>&view=m|x|c|b : buka langsung pada rekaman, detik, dan tampilan tertentu (tangkapan layar / demo)
   let qs = ''; try { qs = parent.location.search } catch (e) { qs = location.search } const q = new URLSearchParams(qs), rid = q.get('rec'), r = rid && IDX.recordings.find(x => x.id === rid);
   if (r) $('sSpeed').value = r.speed;
   await fillRec();
   if (r) {
-    $('sRec').value = rid; await loadRec();
+    $('sRec').value = rid; await loadRec(false);
     for (const k = Math.min(r.n, Math.round(+(q.get('t') || 15) / WIN)); i < k;) { i++; render(); }
     const v = {m: 'vM', x: 'vX', c: 'vC', b: 'vB'}[q.get('view')]; if (v) mode(v);
     if (i >= r.n) $('mode').textContent = 'SELESAI';
